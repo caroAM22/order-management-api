@@ -1,0 +1,8 @@
+artifact_store:
+  mode: openspec
+  base_path: openspec
+
+project:
+  name: order-management-api
+  type: java-spring-webflux
+  architecture: hexagonal

@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/create_table_customers.yaml
+  - include:
+      file: db/changelog/create_table_products.yaml
+  - include:
+      file: db/changelog/create_table_warehouses.yaml
+  - include:
+      file: db/changelog/create_table_inventory.yaml
+  - include:
+      file: db/changelog/create_table_orders.yaml
+  - include:
+      file: db/changelog/create_table_order_items.yaml

@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: canals-orders-db
+    environment:
+      POSTGRES_DB: orders_db
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders123
+    ports:
+      - "5433:5432"
+    volumes:
+      - canals_orders_data:/var/lib/postgresql/data
+
+volumes:
+  canals_orders_data:

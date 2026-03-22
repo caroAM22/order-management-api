@@ -1,0 +1,68 @@
+databaseChangeLog:
+  - changeSet:
+      id: 4-create-table-inventory
+      author: canals
+      labels: orders
+      context: canals
+      changes:
+        - createTable:
+            tableName: inventory
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: warehouse_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: product_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+                  defaultValueNumeric: 0
+              - column:
+                  name: version
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+                  defaultValueNumeric: 0
+        - addUniqueConstraint:
+            tableName: inventory
+            columnNames: warehouse_id, product_id
+            constraintName: uq_inventory_warehouse_product
+        - addForeignKeyConstraint:
+            constraintName: fk_inventory_warehouse
+            baseTableName: inventory
+            baseColumnNames: warehouse_id
+            referencedTableName: warehouses
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            constraintName: fk_inventory_product
+            baseTableName: inventory
+            baseColumnNames: product_id
+            referencedTableName: products
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: inventory
+            indexName: idx_inventory_warehouse
+            columns:
+              - column:
+                  name: warehouse_id
+        - createIndex:
+            tableName: inventory
+            indexName: idx_inventory_product
+            columns:
+              - column:
+                  name: product_id
