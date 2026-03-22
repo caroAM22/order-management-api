@@ -7,6 +7,7 @@ import com.canals.ordermanagement.domain.usecase.createorder.CreateOrderCommand.
 import com.canals.ordermanagement.infrastructure.drivenadapters.r2dbc.mapper.WarehouseRowMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
@@ -48,6 +49,7 @@ public class WarehouseAdapter implements WarehousePort {
 
     private final DatabaseClient databaseClient;
     private final WarehouseRowMapper mapper;
+    private final TransactionalOperator transactionalOperator;
 
     @Override
     public Flux<Warehouse> findEligible(List<ItemRequest> items) {
@@ -66,7 +68,8 @@ public class WarehouseAdapter implements WarehousePort {
     public Mono<Void> reserveStock(UUID warehouseId, List<ItemRequest> items) {
         return Flux.fromIterable(items)
                 .concatMap(item -> reserveSingleItem(warehouseId, item))
-                .then();
+                .then()
+                .as(transactionalOperator::transactional);
     }
 
     @Override

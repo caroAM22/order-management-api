@@ -26,4 +26,12 @@ public class OrderAdapter implements OrderPort {
                         .then()
                         .thenReturn(mapper.toDomain(saved)));
     }
+
+    @Override
+    public Mono<Order> update(Order order) {
+        var entity = mapper.toEntity(order);
+        entity.setNewEntity(false);
+        return orderR2dbc.save(entity)
+                .map(mapper::toDomain);
+    }
 }

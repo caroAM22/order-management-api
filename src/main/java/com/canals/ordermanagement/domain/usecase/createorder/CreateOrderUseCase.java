@@ -21,7 +21,11 @@ import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -35,9 +39,13 @@ public class CreateOrderUseCase {
     private final WarehouseSelectionService warehouseSelectionService;
 
     public Mono<Order> execute(CreateOrderCommand command) {
-        return geocodingPort.geocode(command.shippingAddress())
-                .flatMap(coords -> selectWarehouse(command, coords))
-                .flatMap(warehouse -> reserveAndPay(command, warehouse));
+        CreateOrderCommand normalized = normalizeCommand(command);
+
+        return geocodingPort.geocode(normalized.shippingAddress())
+                .flatMap(coords -> selectWarehouse(normalized, coords))
+                .flatMap(warehouse -> buildOrderItems(normalized.items())
+                        .collectList()
+                        .flatMap(items -> reserveAndPay(normalized, warehouse, items)));
     }
 
     private Mono<Warehouse> selectWarehouse(CreateOrderCommand command, Coordinates coords) {
@@ -49,49 +57,145 @@ public class CreateOrderUseCase {
                         command.customerId(), selected.id()));
     }
 
-    private Mono<Order> reserveAndPay(CreateOrderCommand command, Warehouse warehouse) {
+    private Mono<Order> reserveAndPay(CreateOrderCommand command, Warehouse warehouse, List<OrderItem> items) {
+        Money totalAmount = calculateTotal(items);
+        Order pendingOrder = buildOrder(command, warehouse, totalAmount, OrderStatus.PENDING, null, Instant.now());
+        AtomicBoolean stockReserved = new AtomicBoolean(false);
+        AtomicBoolean paymentSucceeded = new AtomicBoolean(false);
+
         return warehousePort.reserveStock(warehouse.id(), command.items())
-                .then(Mono.defer(() -> calculateTotal(command)
-                        .flatMap(totalAmount -> processPayment(command, warehouse, totalAmount))))
-                .onErrorResume(PaymentFailedException.class, ex -> {
-                    log.warn("Payment failed, compensating stock reservation, customerId={}, warehouseId={}",
-                            command.customerId(), warehouse.id());
+                .doOnSuccess(ignored -> stockReserved.set(true))
+                .then(orderPort.save(pendingOrder, Flux.fromIterable(items)))
+                .doOnNext(order -> log.info("Order pending created, orderId={}, customerId={}",
+                        order.getId(), command.customerId()))
+                .flatMap(savedOrder -> paymentPort.charge(
+                                command.creditCardNumber(),
+                                totalAmount,
+                                "Order for customer " + command.customerName())
+                        .flatMap(paymentResult -> {
+                            paymentSucceeded.set(true);
+                            Order confirmed = copyOrder(
+                                    savedOrder,
+                                    OrderStatus.CONFIRMED,
+                                    paymentResult.transactionId());
+                            return orderPort.update(confirmed)
+                                    .doOnNext(order -> log.info("Order confirmed, orderId={}, customerId={}",
+                                            order.getId(), command.customerId()));
+                        })
+                        .onErrorResume(ex -> {
+                            if (paymentSucceeded.get()) {
+                                log.error("Payment captured but order confirmation failed, orderId={}",
+                                        savedOrder.getId(), ex);
+                                return Mono.error(ex);
+                            }
+                            return handlePaymentFailure(command, warehouse, savedOrder, ex);
+                        }))
+                .onErrorResume(ex -> {
+                    if (ex instanceof PaymentFailedException || paymentSucceeded.get()) {
+                        return Mono.error(ex);
+                    }
+                    if (!stockReserved.get()) {
+                        return Mono.error(ex);
+                    }
+                    log.warn("Order flow failed, compensating stock reservation, customerId={}, warehouseId={}",
+                            command.customerId(), warehouse.id(), ex);
                     return warehousePort.releaseStock(warehouse.id(), command.items())
                             .then(Mono.error(ex));
                 });
     }
 
-    private Mono<Money> calculateTotal(CreateOrderCommand command) {
-        return buildOrderItems(command)
+    private Mono<Order> handlePaymentFailure(CreateOrderCommand command,
+                                             Warehouse warehouse,
+                                             Order pendingOrder,
+                                             Throwable cause) {
+        Order failedOrder = copyOrder(pendingOrder, OrderStatus.PAYMENT_FAILED, null);
+        PaymentFailedException paymentError = toPaymentFailedException(cause);
+
+        return orderPort.update(failedOrder)
+                .doOnNext(order -> log.warn("Order marked as payment failed, orderId={}, customerId={}",
+                        order.getId(), command.customerId()))
+                .onErrorResume(ex -> {
+                    log.error("Failed to mark order as payment failed, orderId={}", pendingOrder.getId(), ex);
+                    return Mono.empty();
+                })
+                .then(warehousePort.releaseStock(warehouse.id(), command.items())
+                        .onErrorResume(ex -> {
+                            log.error("Failed to release stock after payment failure, warehouseId={}",
+                                    warehouse.id(), ex);
+                            return Mono.empty();
+                        }))
+                .then(Mono.error(paymentError));
+    }
+
+    private PaymentFailedException toPaymentFailedException(Throwable cause) {
+        if (cause instanceof PaymentFailedException paymentFailedException) {
+            return paymentFailedException;
+        }
+        return new PaymentFailedException("Payment failed");
+    }
+
+    private CreateOrderCommand normalizeCommand(CreateOrderCommand command) {
+        List<ItemRequest> normalizedItems = normalizeItems(command.items());
+        return new CreateOrderCommand(
+                command.customerId(),
+                command.customerName(),
+                command.creditCardNumber(),
+                command.shippingAddress(),
+                normalizedItems);
+    }
+
+    private List<ItemRequest> normalizeItems(List<ItemRequest> items) {
+        Map<UUID, Integer> quantities = new LinkedHashMap<>();
+        for (ItemRequest item : items) {
+            quantities.merge(item.productId(), item.quantity(), Integer::sum);
+        }
+        return quantities.entrySet().stream()
+                .map(entry -> new ItemRequest(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    private Money calculateTotal(List<OrderItem> items) {
+        return items.stream()
                 .map(OrderItem::totalPrice)
                 .reduce(Money::add)
-                .defaultIfEmpty(new Money(BigDecimal.ZERO, "USD"));
+                .orElse(new Money(BigDecimal.ZERO, "USD"));
     }
 
-    private Mono<Order> processPayment(CreateOrderCommand command, Warehouse warehouse, Money totalAmount) {
-        String description = "Order for customer " + command.customerName();
-
-        return paymentPort.charge(command.creditCardNumber(), totalAmount, description)
-                .flatMap(paymentResult -> {
-                    Order order = Order.builder()
-                            .id(UUID.randomUUID())
-                            .customerId(command.customerId())
-                            .customerName(command.customerName())
-                            .shippingAddress(command.shippingAddress())
-                            .warehouseId(warehouse.id())
-                            .totalAmount(totalAmount)
-                            .paymentTransactionId(paymentResult.transactionId())
-                            .status(OrderStatus.CONFIRMED)
-                            .createdAt(Instant.now())
-                            .build();
-
-                    log.info("Order created, orderId={}, customerId={}", order.getId(), command.customerId());
-                    return orderPort.save(order, buildOrderItems(command));
-                });
+    private Order buildOrder(CreateOrderCommand command,
+                             Warehouse warehouse,
+                             Money totalAmount,
+                             OrderStatus status,
+                             String paymentTransactionId,
+                             Instant createdAt) {
+        return Order.builder()
+                .id(UUID.randomUUID())
+                .customerId(command.customerId())
+                .customerName(command.customerName())
+                .shippingAddress(command.shippingAddress())
+                .warehouseId(warehouse.id())
+                .totalAmount(totalAmount)
+                .paymentTransactionId(paymentTransactionId)
+                .status(status)
+                .createdAt(createdAt)
+                .build();
     }
 
-    private Flux<OrderItem> buildOrderItems(CreateOrderCommand command) {
-        return Flux.fromIterable(command.items())
+    private Order copyOrder(Order order, OrderStatus status, String paymentTransactionId) {
+        return Order.builder()
+                .id(order.getId())
+                .customerId(order.getCustomerId())
+                .customerName(order.getCustomerName())
+                .shippingAddress(order.getShippingAddress())
+                .warehouseId(order.getWarehouseId())
+                .totalAmount(order.getTotalAmount())
+                .paymentTransactionId(paymentTransactionId)
+                .status(status)
+                .createdAt(order.getCreatedAt())
+                .build();
+    }
+
+    private Flux<OrderItem> buildOrderItems(List<ItemRequest> items) {
+        return Flux.fromIterable(items)
                 .flatMap(this::toOrderItem);
     }
 

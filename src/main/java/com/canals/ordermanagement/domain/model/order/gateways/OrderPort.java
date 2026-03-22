@@ -8,4 +8,6 @@ import reactor.core.publisher.Mono;
 public interface OrderPort {
 
     Mono<Order> save(Order order, Flux<OrderItem> items);
+
+    Mono<Order> update(Order order);
 }

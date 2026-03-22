@@ -4,13 +4,13 @@ import com.canals.ordermanagement.domain.model.common.Money;
 import com.canals.ordermanagement.domain.model.error.NoWarehouseAvailableException;
 import com.canals.ordermanagement.domain.model.error.PaymentFailedException;
 import com.canals.ordermanagement.domain.model.order.Order;
-import com.canals.ordermanagement.domain.model.order.OrderItem;
 import com.canals.ordermanagement.domain.model.order.OrderStatus;
 import com.canals.ordermanagement.domain.model.order.gateways.OrderPort;
 import com.canals.ordermanagement.domain.model.payment.gateways.PaymentPort;
 import com.canals.ordermanagement.domain.model.product.gateways.ProductPort;
 import com.canals.ordermanagement.domain.model.shipping.gateways.GeocodingPort;
 import com.canals.ordermanagement.domain.model.warehouse.gateways.WarehousePort;
+import com.canals.ordermanagement.domain.usecase.createorder.CreateOrderCommand.ItemRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -24,6 +24,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static com.canals.ordermanagement.domain.usecase.createorder.TestData.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,6 +58,9 @@ class CreateOrderUseCaseTest {
     @Captor
     private ArgumentCaptor<Order> orderCaptor;
 
+    @Captor
+    private ArgumentCaptor<List<ItemRequest>> itemsCaptor;
+
     private void stubProducts(CreateOrderCommand command) {
         command.items().forEach(item -> {
             if (item.productId().equals(LAPTOP_ID)) when(productPort.findById(LAPTOP_ID)).thenReturn(Mono.just(LAPTOP));
@@ -73,8 +77,9 @@ class CreateOrderUseCaseTest {
         when(geocodingPort.geocode(LA_ADDRESS)).thenReturn(Mono.just(LA_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(NYC_WAREHOUSE, LA_WAREHOUSE));
         when(warehousePort.reserveStock(LA_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
-        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
         when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
+        when(orderPort.update(any(Order.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(useCase.execute(command))
                 .assertNext(order -> {
@@ -99,8 +104,9 @@ class CreateOrderUseCaseTest {
         when(geocodingPort.geocode(NYC_ADDRESS)).thenReturn(Mono.just(NYC_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(NYC_WAREHOUSE, LA_WAREHOUSE));
         when(warehousePort.reserveStock(NYC_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
-        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
         when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
+        when(orderPort.update(any(Order.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(useCase.execute(command))
                 .assertNext(order -> assertEquals(NYC_WAREHOUSE_ID, order.getWarehouseId()))
@@ -115,8 +121,9 @@ class CreateOrderUseCaseTest {
         when(geocodingPort.geocode(NYC_ADDRESS)).thenReturn(Mono.just(NYC_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(LA_WAREHOUSE));
         when(warehousePort.reserveStock(LA_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
-        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
         when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
+        when(orderPort.update(any(Order.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(useCase.execute(command))
                 .assertNext(order -> assertEquals(LA_WAREHOUSE_ID, order.getWarehouseId()))
@@ -131,8 +138,9 @@ class CreateOrderUseCaseTest {
         when(geocodingPort.geocode(LA_ADDRESS)).thenReturn(Mono.just(LA_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(LA_WAREHOUSE));
         when(warehousePort.reserveStock(LA_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
-        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
         when(orderPort.save(orderCaptor.capture(), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
+        when(orderPort.update(any(Order.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(useCase.execute(command)).expectNextCount(1).verifyComplete();
 
@@ -148,8 +156,9 @@ class CreateOrderUseCaseTest {
         when(geocodingPort.geocode(NYC_ADDRESS)).thenReturn(Mono.just(NYC_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(NYC_WAREHOUSE));
         when(warehousePort.reserveStock(NYC_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
+        when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
-        when(orderPort.save(orderCaptor.capture(), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(orderPort.update(orderCaptor.capture())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(useCase.execute(command)).expectNextCount(1).verifyComplete();
 
@@ -182,8 +191,10 @@ class CreateOrderUseCaseTest {
         when(geocodingPort.geocode(NYC_ADDRESS)).thenReturn(Mono.just(NYC_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(NYC_WAREHOUSE));
         when(warehousePort.reserveStock(NYC_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
+        when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(paymentPort.charge(anyString(), any(Money.class), anyString()))
                 .thenReturn(Mono.error(new PaymentFailedException("Payment declined")));
+        when(orderPort.update(orderCaptor.capture())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(warehousePort.releaseStock(NYC_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
 
         StepVerifier.create(useCase.execute(command))
@@ -192,12 +203,33 @@ class CreateOrderUseCaseTest {
 
         verify(warehousePort).reserveStock(NYC_WAREHOUSE_ID, command.items());
         verify(warehousePort).releaseStock(NYC_WAREHOUSE_ID, command.items());
-        verify(orderPort, never()).save(any(), any());
+        assertEquals(OrderStatus.PAYMENT_FAILED, orderCaptor.getValue().getStatus());
+    }
+
+    @Test
+    void shouldReleaseStockWhenOrderSaveFails() {
+        var command = laptopToNYC();
+        stubProducts(command);
+
+        when(geocodingPort.geocode(NYC_ADDRESS)).thenReturn(Mono.just(NYC_COORDS));
+        when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(NYC_WAREHOUSE));
+        when(warehousePort.reserveStock(NYC_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
+        when(orderPort.save(any(Order.class), any(Flux.class)))
+                .thenReturn(Mono.error(new RuntimeException("DB write failed")));
+        when(warehousePort.releaseStock(NYC_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
+
+        StepVerifier.create(useCase.execute(command))
+                .expectError(RuntimeException.class)
+                .verify();
+
+        verify(warehousePort).releaseStock(NYC_WAREHOUSE_ID, command.items());
+        verify(paymentPort, never()).charge(anyString(), any(), anyString());
     }
 
     @Test
     void shouldNotReleaseStockForNonPaymentErrors() {
         var command = laptopToNYC();
+        stubProducts(command);
 
         when(geocodingPort.geocode(NYC_ADDRESS)).thenReturn(Mono.just(NYC_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(NYC_WAREHOUSE));
@@ -217,7 +249,6 @@ class CreateOrderUseCaseTest {
 
         when(geocodingPort.geocode(LA_ADDRESS)).thenReturn(Mono.just(LA_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(LA_WAREHOUSE));
-        when(warehousePort.reserveStock(LA_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
         when(productPort.findById(UNKNOWN_PRODUCT_ID)).thenReturn(Mono.empty());
 
         StepVerifier.create(useCase.execute(command))
@@ -249,12 +280,60 @@ class CreateOrderUseCaseTest {
         when(geocodingPort.geocode(LA_ADDRESS)).thenReturn(Mono.just(LA_COORDS));
         when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(LA_WAREHOUSE));
         when(warehousePort.reserveStock(LA_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
+        when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(paymentPort.charge(eq(CREDIT_CARD), eq(expectedTotal), anyString()))
                 .thenReturn(Mono.just(PAYMENT_OK));
-        when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(orderPort.update(any(Order.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(useCase.execute(command)).expectNextCount(1).verifyComplete();
 
         verify(paymentPort).charge(eq(CREDIT_CARD), eq(expectedTotal), eq("Order for customer Jane Doe"));
+    }
+
+    @Test
+    void shouldAggregateDuplicateItems() {
+        var command = commandWithItems(LA_ADDRESS,
+                new ItemRequest(LAPTOP_ID, 1),
+                new ItemRequest(LAPTOP_ID, 2));
+        stubProducts(command);
+
+        when(geocodingPort.geocode(LA_ADDRESS)).thenReturn(Mono.just(LA_COORDS));
+        when(warehousePort.findEligible(any())).thenReturn(Flux.just(LA_WAREHOUSE));
+        when(warehousePort.reserveStock(eq(LA_WAREHOUSE_ID), any())).thenReturn(Mono.empty());
+        when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
+        when(orderPort.update(any(Order.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(useCase.execute(command)).expectNextCount(1).verifyComplete();
+
+        verify(warehousePort).findEligible(itemsCaptor.capture());
+        verify(warehousePort).reserveStock(eq(LA_WAREHOUSE_ID), itemsCaptor.capture());
+
+        for (List<ItemRequest> normalizedItems : itemsCaptor.getAllValues()) {
+            assertEquals(1, normalizedItems.size());
+            assertEquals(LAPTOP_ID, normalizedItems.get(0).productId());
+            assertEquals(3, normalizedItems.get(0).quantity());
+        }
+    }
+
+    @Test
+    void shouldFailWhenPaymentSucceedsButUpdateFails() {
+        var command = laptopToNYC();
+        stubProducts(command);
+
+        when(geocodingPort.geocode(NYC_ADDRESS)).thenReturn(Mono.just(NYC_COORDS));
+        when(warehousePort.findEligible(command.items())).thenReturn(Flux.just(NYC_WAREHOUSE));
+        when(warehousePort.reserveStock(NYC_WAREHOUSE_ID, command.items())).thenReturn(Mono.empty());
+        when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
+        when(orderPort.update(any(Order.class)))
+                .thenReturn(Mono.error(new RuntimeException("DB unavailable during update")));
+
+        StepVerifier.create(useCase.execute(command))
+                .expectError(RuntimeException.class)
+                .verify();
+
+        verify(paymentPort).charge(anyString(), any(Money.class), anyString());
+        verify(warehousePort, never()).releaseStock(any(), any());
     }
 }

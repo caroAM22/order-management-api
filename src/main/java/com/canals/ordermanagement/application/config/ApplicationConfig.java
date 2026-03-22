@@ -20,7 +20,10 @@ import com.canals.ordermanagement.infrastructure.drivenadapters.r2dbc.repositori
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import io.r2dbc.spi.ConnectionFactory;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 @Configuration
 public class ApplicationConfig {
@@ -47,8 +50,19 @@ public class ApplicationConfig {
     }
 
     @Bean
-    public WarehousePort warehousePort(DatabaseClient databaseClient) {
-        return new WarehouseAdapter(databaseClient, new WarehouseRowMapper());
+    public WarehousePort warehousePort(DatabaseClient databaseClient,
+                                       TransactionalOperator transactionalOperator) {
+        return new WarehouseAdapter(databaseClient, new WarehouseRowMapper(), transactionalOperator);
+    }
+
+    @Bean
+    public ReactiveTransactionManager transactionManager(ConnectionFactory connectionFactory) {
+        return new org.springframework.r2dbc.connection.R2dbcTransactionManager(connectionFactory);
+    }
+
+    @Bean
+    public TransactionalOperator transactionalOperator(ReactiveTransactionManager transactionManager) {
+        return TransactionalOperator.create(transactionManager);
     }
 
     @Bean
