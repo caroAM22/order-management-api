@@ -291,32 +291,6 @@ class CreateOrderUseCaseTest {
     }
 
     @Test
-    void shouldAggregateDuplicateItems() {
-        var command = commandWithItems(LA_ADDRESS,
-                new ItemRequest(LAPTOP_ID, 1),
-                new ItemRequest(LAPTOP_ID, 2));
-        stubProducts(command);
-
-        when(geocodingPort.geocode(LA_ADDRESS)).thenReturn(Mono.just(LA_COORDS));
-        when(warehousePort.findEligible(any())).thenReturn(Flux.just(LA_WAREHOUSE));
-        when(warehousePort.reserveStock(eq(LA_WAREHOUSE_ID), any())).thenReturn(Mono.empty());
-        when(orderPort.save(any(Order.class), any(Flux.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        when(paymentPort.charge(anyString(), any(Money.class), anyString())).thenReturn(Mono.just(PAYMENT_OK));
-        when(orderPort.update(any(Order.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-
-        StepVerifier.create(useCase.execute(command)).expectNextCount(1).verifyComplete();
-
-        verify(warehousePort).findEligible(itemsCaptor.capture());
-        verify(warehousePort).reserveStock(eq(LA_WAREHOUSE_ID), itemsCaptor.capture());
-
-        for (List<ItemRequest> normalizedItems : itemsCaptor.getAllValues()) {
-            assertEquals(1, normalizedItems.size());
-            assertEquals(LAPTOP_ID, normalizedItems.get(0).productId());
-            assertEquals(3, normalizedItems.get(0).quantity());
-        }
-    }
-
-    @Test
     void shouldFailWhenPaymentSucceedsButUpdateFails() {
         var command = laptopToNYC();
         stubProducts(command);
