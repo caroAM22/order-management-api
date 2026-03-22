@@ -20,28 +20,6 @@ Content-Type: application/json
   ]
 }
 
-### Create order with duplicate items (should be normalized)
-POST http://localhost:8080/orders
-Content-Type: application/json
-
-{
-  "customer": {
-    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    "name": "Jane Doe",
-    "creditCardNumber": "4111111111111111"
-  },
-  "shippingAddress": {
-    "street": "456 Sunset Blvd",
-    "city": "Los Angeles",
-    "country": "US",
-    "zip": "90028"
-  },
-  "items": [
-    { "productId": "11111111-1111-1111-1111-111111111111", "quantity": 1 },
-    { "productId": "11111111-1111-1111-1111-111111111111", "quantity": 2 }
-  ]
-}
-
 ### Payment failure (set payment.mock.fail-rate=1.0)
 POST http://localhost:8080/orders
 Content-Type: application/json

@@ -21,16 +21,15 @@ Hexagonal (Ports & Adapters).
 - `infrastructure`: adapters for HTTP, DB (R2DBC), payment, and geocoding
 
 ## Order Flow
-1. Normalize duplicate items (merge quantities by `productId`).
-2. Geocode the shipping address (mocked, deterministic).
-3. Find warehouses with sufficient stock for all items (single SQL with `HAVING`).
-4. Select the closest warehouse via Haversine distance.
-5. Reserve stock with optimistic locking + retry.
-6. Persist a **PENDING** order + items.
-7. Charge payment (mocked).
-8. If payment succeeds: update order to **CONFIRMED** with payment transaction id.
-9. If payment fails: update order to **PAYMENT_FAILED**, release stock, return `402`.
-10. If any non-payment error occurs after reservation and before payment succeeds: release stock.
+1. Geocode the shipping address (mocked, deterministic).
+2. Find warehouses with sufficient stock for all items (single SQL with `HAVING`).
+3. Select the closest warehouse via Haversine distance.
+4. Reserve stock with optimistic locking + retry.
+5. Persist a **PENDING** order + items.
+6. Charge payment (mocked).
+7. If payment succeeds: update order to **CONFIRMED** with payment transaction id.
+8. If payment fails: update order to **PAYMENT_FAILED**, release stock, return `402`.
+9. If any non-payment error occurs after reservation and before payment succeeds: release stock.
 
 ## Error Mapping
 - `400` Bad Request — validation errors
