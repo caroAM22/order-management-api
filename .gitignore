@@ -375,3 +375,8 @@ CLAUDE.md
 GEMINI.md
 .github/copilot-instructions.md
 # AI KIT (END)
+
+# Documentation (guides, local learning)
+TESTING_GUIDE.md
+TESTING_QUICK_START.md
+OPENAPI_GUIDE.md
