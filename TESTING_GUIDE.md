@@ -23,10 +23,33 @@ open http://localhost:9000
 
 ## 📋 Paso 1: Instalar SonarQube Local
 
-### Con Docker (Recomendado)
+### Con Podman (Sin Docker Desktop)
 
 ```bash
 # Descargar e iniciar SonarQube Community Edition
+podman run -d --name sonarqube \
+  -p 9000:9000 \
+  sonarqube:latest
+
+# Validar que está corriendo
+curl http://localhost:9000/api/system/health
+# Respuesta esperada: {"health":"GREEN"}
+```
+
+**Si no tienes Podman instalado:**
+```bash
+# macOS (Homebrew)
+brew install podman
+podman machine init
+podman machine start
+
+# O descargar desde: https://podman.io/docs/installation
+```
+
+### O con Docker
+
+```bash
+# Si prefieres Docker
 docker run -d --name sonarqube \
   -p 9000:9000 \
   sonarqube:latest
@@ -307,6 +330,59 @@ gradle test --info
    private Order createTestOrder() { /* ... */ }
    private OrderEntity createOrderEntity() { /* ... */ }
    ```
+
+---
+
+## 🐳 Podman vs Docker
+
+### ¿Qué es Podman?
+
+Podman es un reemplazo directo de Docker que **no requiere Docker Desktop**. Compatible con los mismos comandos pero más ligero.
+
+| Aspecto | Podman | Docker |
+|---------|--------|--------|
+| **Requiere daemon** | No (rootless) | Sí (Docker Desktop) |
+| **Compatibilidad comandos** | 100% (alias: `docker`) | Original |
+| **Peso** | ~50MB | 2GB+ (Desktop) |
+| **Licencia** | Apache 2.0 (libre) | Comercial |
+| **Para este proyecto** | ✅ Perfecto | ✅ También funciona |
+
+### Instalar Podman
+
+**macOS (Homebrew):**
+```bash
+brew install podman
+podman machine init
+podman machine start
+```
+
+**Linux (Debian/Ubuntu):**
+```bash
+sudo apt install podman
+```
+
+**Windows (WSL2):**
+```bash
+wsl --install Ubuntu
+wsl -d Ubuntu bash -c "sudo apt install podman"
+```
+
+### Usar Podman en este proyecto
+
+Todos los comandos son **idénticos**, reemplaza `docker` con `podman`:
+
+```bash
+# Script automatizado (detecta automáticamente Podman o Docker)
+bash scripts/run-tests-with-sonar.sh
+
+# Manual con Podman
+podman run -d --name sonarqube -p 9000:9000 sonarqube:latest
+
+# Manual con Docker (si prefieres)
+docker run -d --name sonarqube -p 9000:9000 sonarqube:latest
+```
+
+**El script `run-tests-with-sonar.sh` detecta automáticamente cuál tienes y lo usa.**
 
 ---
 

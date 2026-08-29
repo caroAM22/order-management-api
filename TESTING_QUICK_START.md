@@ -10,6 +10,10 @@ gradle test
 gradle test jacocoTestReport && open build/reports/jacoco/test/html/index.html
 
 # 3. Iniciar SonarQube (primera vez)
+# Con Podman:
+podman run -d --name sonarqube -p 9000:9000 sonarqube:latest
+
+# O con Docker:
 docker run -d --name sonarqube -p 9000:9000 sonarqube:latest
 
 # 4. Ejecutar análisis Sonar

@@ -46,6 +46,10 @@ dependencies {
     annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
     annotationProcessor 'org.projectlombok:lombok-mapstruct-binding:0.2.0'
 
+    // OpenAPI/Swagger
+    implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui:2.0.4'
+    implementation 'org.springdoc:springdoc-openapi-starter-common:2.0.4'
+
     // Test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'io.projectreactor:reactor-test'
